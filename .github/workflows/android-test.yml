@@ -20,6 +20,38 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Prepare test runner script
+        run: |
+          cat << 'EOF' > /tmp/run_android_test.sh
+          #!/usr/bin/env bash
+          set -e
+          if [ -f "tests/android_test.py" ]; then
+            python3 tests/android_test.py
+            exit $?
+          fi
+          APK=$(find . -maxdepth 2 -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "No APK found yet - emulator booted OK!"
+            exit 0
+          fi
+          echo "Installing: $APK"
+          adb install -r -g "$APK"
+          PKG=$(adb shell pm list packages -3 | head -n 1 | tr -d '\r' | sed 's/^package://')
+          echo "Detected package: $PKG"
+          adb logcat -c
+          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+          sleep 5
+          adb exec-out screencap -p > screen.png || true
+          adb shell uiautomator dump /sdcard/ui.xml || true
+          adb pull /sdcard/ui.xml ui_dump.xml || true
+          adb logcat -d > logcat.txt || true
+          echo "=== UI TEXTS ON SCREEN ==="
+          python3 -c "import xml.etree.ElementTree as ET, os; print('\n'.join(n.attrib.get('text','') or n.attrib.get('content-desc','') for n in ET.parse('ui_dump.xml').iter('node') if n.attrib.get('text') or n.attrib.get('content-desc'))) if os.path.exists('ui_dump.xml') else print('no ui_dump')"
+          echo "=== CRASH CHECK ==="
+          grep -n "FATAL EXCEPTION" logcat.txt || echo "NO CRASHES"
+          EOF
+          chmod +x /tmp/run_android_test.sh
+
       - name: Boot Android 14 Emulator and Run Test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -27,32 +59,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            if [ -f "tests/android_test.py" ]; then
-              python3 tests/android_test.py
-            else
-              APK=$(find . -maxdepth 2 -name "*.apk" | head -n 1)
-              if [ -z "$APK" ]; then
-                echo "No APK found yet - emulator booted OK!"
-                exit 0
-              fi
-              echo "Installing: $APK"
-              adb install -r -g "$APK"
-              PKG=$(adb shell pm list packages -3 | head -n 1 | tr -d '\r' | sed 's/^package://')
-              echo "Detected package: $PKG"
-              adb logcat -c
-              adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-              sleep 5
-              adb exec-out screencap -p > screen.png || true
-              adb shell uiautomator dump /sdcard/ui.xml || true
-              adb pull /sdcard/ui.xml ui_dump.xml || true
-              adb logcat -d > logcat.txt || true
-              echo "=== UI TEXTS ON SCREEN ==="
-              python3 -c "import xml.etree.ElementTree as ET, os; print('\n'.join(n.attrib.get('text','') or n.attrib.get('content-desc','') for n in ET.parse('ui_dump.xml').iter('node') if n.attrib.get('text') or n.attrib.get('content-desc'))) if os.path.exists('ui_dump.xml') else print('no ui_dump')"
-              echo "=== CRASH CHECK ==="
-              grep -n "FATAL EXCEPTION" logcat.txt || echo "NO CRASHES"
-            fi
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: bash /tmp/run_android_test.sh
 
       - name: Save screenshots and logs
         if: always()
