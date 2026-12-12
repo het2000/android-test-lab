@@ -1,0 +1,66 @@
+name: Android Emulator Test
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  android-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free up disk space for Android image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot Android 14 Emulator and Run Test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            if [ -f "tests/android_test.py" ]; then
+              python3 tests/android_test.py
+            else
+              APK=$(find . -maxdepth 2 -name "*.apk" | head -n 1)
+              if [ -z "$APK" ]; then
+                echo "No APK found yet - emulator booted OK!"
+                exit 0
+              fi
+              echo "Installing: $APK"
+              adb install -r -g "$APK"
+              PKG=$(adb shell pm list packages -3 | head -n 1 | tr -d '\r' | sed 's/^package://')
+              echo "Detected package: $PKG"
+              adb logcat -c
+              adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+              sleep 5
+              adb exec-out screencap -p > screen.png || true
+              adb shell uiautomator dump /sdcard/ui.xml || true
+              adb pull /sdcard/ui.xml ui_dump.xml || true
+              adb logcat -d > logcat.txt || true
+              echo "=== UI TEXTS ON SCREEN ==="
+              python3 -c "import xml.etree.ElementTree as ET, os; print('\n'.join(n.attrib.get('text','') or n.attrib.get('content-desc','') for n in ET.parse('ui_dump.xml').iter('node') if n.attrib.get('text') or n.attrib.get('content-desc'))) if os.path.exists('ui_dump.xml') else print('no ui_dump')"
+              echo "=== CRASH CHECK ==="
+              grep -n "FATAL EXCEPTION" logcat.txt || echo "NO CRASHES"
+            fi
+
+      - name: Save screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-results
+          path: |
+            screen.png
+            ui_dump.xml
+            logcat.txt
+          if-no-files-found: ignore
