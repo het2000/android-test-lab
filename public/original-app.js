@@ -16276,6 +16276,45 @@ function Mt({ battle: e, onVariant: t }) {
     ],
   });
 }
+function PlateInput({ value, onChange }) {
+  const [focused, setFocused] = (0, _.useState)(false);
+  const input = (0, _.useRef)(null);
+  return (0, k.jsxs)(`div`, {
+    className: `license-plate`,
+    children: [
+      (0, k.jsxs)(`span`, {
+        className: `ua-stripe`,
+        children: [(0, k.jsx)(`i`, {}), `UA`],
+      }),
+      (0, k.jsx)(`input`, {
+        id: `opponent-plate`,
+        ref: input,
+        "aria-label": `Номер опонента`,
+        value,
+        onChange: (event) => onChange(ft(event.target.value)),
+        placeholder: focused || value ? `` : `KA 0007 XB`,
+        onFocus: () => setFocused(true),
+        onBlur: () => setFocused(false),
+        autoCapitalize: `characters`,
+        autoComplete: `off`,
+        spellCheck: false,
+        maxLength: 12,
+        required: true,
+      }),
+      value && (0, k.jsx)(`button`, {
+        type: `button`,
+        className: `plate-clear`,
+        "aria-label": `Очистити номер`,
+        onPointerDown: (event) => event.preventDefault(),
+        onClick: () => {
+          onChange(``);
+          input.current.focus();
+        },
+        children: `×`,
+      }),
+    ],
+  });
+}
 function Nt() {
   let [e, t] = (0, _.useState)(Be),
     [n, r] = (0, _.useState)(Ve),
@@ -16641,27 +16680,7 @@ function Nt() {
                                     htmlFor: `opponent-plate`,
                                     children: `Український номер авто`,
                                   }),
-                                  (0, k.jsxs)(`div`, {
-                                    className: `license-plate`,
-                                    children: [
-                                      (0, k.jsxs)(`span`, {
-                                        className: `ua-stripe`,
-                                        children: [(0, k.jsx)(`i`, {}), `UA`],
-                                      }),
-                                      (0, k.jsx)(`input`, {
-                                        id: `opponent-plate`,
-                                        "aria-label": `Номер опонента`,
-                                        value: c,
-                                        onChange: (e) => l(ft(e.target.value)),
-                                        placeholder: `KA 0007 XB`,
-                                        autoCapitalize: `characters`,
-                                        autoComplete: `off`,
-                                        spellCheck: !1,
-                                        maxLength: 12,
-                                        required: !0,
-                                      }),
-                                    ],
-                                  }),
+                                  (0, k.jsx)(PlateInput, { value: c, onChange: l }),
                                   (0, k.jsx)(`p`, {
                                     className: `hint`,
                                     children: `Знайдемо модель і доступні технічні дані за номером.`,

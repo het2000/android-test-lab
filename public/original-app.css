@@ -763,7 +763,27 @@ main {
   font: 900 clamp(20px, 6vw, 34px) monospace;
 }
 .license-plate input::placeholder {
-  color: #68717a;
+  color: #858d95;
+  font-weight: 400;
+}
+.license-plate input:focus::placeholder {
+  opacity: 0;
+}
+.plate-clear {
+  flex: 0 0 44px;
+  align-self: center;
+  color: #455260;
+  font-size: 26px;
+  line-height: 1;
+  border-radius: 50%;
+  min-height: 44px;
+}
+.plate-clear:active {
+  background: #12171e12;
+}
+.plate-clear:focus-visible {
+  outline: 2px solid #1658ad;
+  outline-offset: -4px;
 }
 .primary,
 .secondary {
