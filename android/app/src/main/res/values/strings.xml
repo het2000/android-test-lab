@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Car Battle UA</string>
+    <string name="title_activity_main">Car Battle UA</string>
+    <string name="package_name">com.carbattle.ua</string>
+    <string name="custom_url_scheme">com.carbattle.ua</string>
+</resources>

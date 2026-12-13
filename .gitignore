@@ -1,0 +1,10 @@
+node_modules/
+dist/
+android/.gradle/
+android/local.properties
+android/gradlew.bat
+android/**/build/
+emulator-results/
+.env
+.env.*
+!.env.example
