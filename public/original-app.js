@@ -16664,7 +16664,7 @@ function Nt() {
                                     className: `hint`,
                                     children: `Знайдемо модель і доступні технічні дані за номером.`,
                                   }),
-                                  e.provider === `manual` || (e.provider !== `baza-gai-web` && !e.plateKey)
+                                  (e.provider === `manual` || (e.provider !== `baza-gai-web` && !e.plateKey)) &&
                                     (0, k.jsx)(`p`, {
                                       className: `inline-notice`,
                                       children: `Для пошуку потрібен ключ бази в гаражі. Ручний ввід завжди доступний.`,
