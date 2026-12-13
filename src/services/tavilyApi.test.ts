@@ -1,9 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatTavilyResults, searchTavily } from "./tavilyApi";
+import {
+  buildTavilyQuery,
+  formatTavilyResults,
+  searchTavily,
+} from "./tavilyApi";
 
 afterEach(() => vi.useRealTimers());
 
 describe("Tavily search", () => {
+  it("targets acceleration tests and launch-control terminology", () => {
+    const query = buildTavilyQuery("BMW   M340i xDrive 2020");
+    expect(query).toBe(
+      "BMW M340i xDrive 2020 0-100 acceleration test launch control without launch",
+    );
+    expect(query).not.toContain("two pedals");
+  });
+
   it("formats source hosts and caps context at 2500 characters", () => {
     const result = formatTavilyResults(
       Array.from({ length: 5 }, (_, index) => ({

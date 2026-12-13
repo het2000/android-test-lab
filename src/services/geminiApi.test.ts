@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  applyOpponentVariant,
   buildOpponentPrompt,
+  buildSystemInstruction,
   estimateOpponent,
+  hasTwoPedalDifference,
   parseOpponentEstimate,
 } from "./geminiApi";
 import { defaultSettings, GEMINI_MODELS } from "./storage";
@@ -61,6 +64,35 @@ describe("Gemini opponent estimate", () => {
         "test snippet",
       ),
     ).toContain("НЕДОВІРЕНІ ФРАГМЕНТИ ВЕБПОШУКУ");
+  });
+
+  it("keeps the selected variant's standard and launch-control times together", () => {
+    const parsed = parseOpponentEstimate(estimate)!;
+    const selected = applyOpponentVariant(
+      parsed,
+      "BMW M340i xDrive 2020",
+      4.6,
+      4.1,
+    );
+    expect(selected.opponent_car_name).toBe("BMW M340i xDrive 2020");
+    expect(selected.opponent_0_100).toBe(4.6);
+    expect(selected.opponent_0_100_two_pedals).toBe(4.1);
+    expect(selected.variants).toEqual(parsed.variants);
+  });
+
+  it("shows the launch toggle for a 0.1 second difference", () => {
+    expect(hasTwoPedalDifference(4.6, 4.5)).toBe(true);
+    expect(hasTwoPedalDifference(4.6, 4.501)).toBe(false);
+    expect(hasTwoPedalDifference(4.6, null)).toBe(false);
+  });
+
+  it("asks for separate street-start and launch-control estimates by transmission", () => {
+    const prompt = buildSystemInstruction();
+    expect(prompt).toContain("BMW M340i");
+    expect(prompt).toContain("standard street start without brake-boost");
+    expect(prompt).toContain("Launch Control/brake-boost");
+    expect(prompt).toContain("CVT");
+    expect(prompt).toContain("economy cars and hybrids");
   });
 
   it("uses Gemini 4 Hydrogen by default and only offers the supported models", () => {

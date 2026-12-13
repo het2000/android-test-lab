@@ -9,6 +9,10 @@ export interface TavilySearchResponse {
   sources: string[];
 }
 
+export function buildTavilyQuery(carDescription: string): string {
+  return `${carDescription.trim().replace(/\s+/g, " ").slice(0, 160)} 0-100 acceleration test launch control without launch`;
+}
+
 export function formatTavilyResults(
   results: TavilySearchResult[],
 ): TavilySearchResponse {

@@ -1,6 +1,8 @@
-import { searchTavily } from "./services/tavilyApi";
+import { buildTavilyQuery, searchTavily } from "./services/tavilyApi";
 import {
+  applyOpponentVariant,
   buildOpponentPrompt,
+  hasTwoPedalDifference,
   parseOpponentEstimate,
 } from "./services/geminiApi";
 import { lookupBazaWeb } from "./services/plateApi";
@@ -9,6 +11,9 @@ declare global {
   interface Window {
     carBattleSearchTavily: typeof searchTavily;
     carBattleParseOpponent: typeof parseOpponentEstimate;
+    carBattleApplyOpponentVariant: typeof applyOpponentVariant;
+    carBattleHasTwoPedalDifference: typeof hasTwoPedalDifference;
+    carBattleBuildTavilyQuery: typeof buildTavilyQuery;
     carBattleBuildOpponentPrompt: typeof buildOpponentPrompt;
     carBattleLookupBazaWeb: typeof lookupBazaWeb;
     carBattleLastSearch: {
@@ -20,6 +25,9 @@ declare global {
 
 window.carBattleSearchTavily = searchTavily;
 window.carBattleParseOpponent = parseOpponentEstimate;
+window.carBattleApplyOpponentVariant = applyOpponentVariant;
+window.carBattleHasTwoPedalDifference = hasTwoPedalDifference;
+window.carBattleBuildTavilyQuery = buildTavilyQuery;
 window.carBattleBuildOpponentPrompt = buildOpponentPrompt;
 window.carBattleLookupBazaWeb = lookupBazaWeb;
 window.carBattleLastSearch = { provider: "none", sources: [] };
