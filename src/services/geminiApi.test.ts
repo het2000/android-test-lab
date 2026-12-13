@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyOpponentVariant,
   buildOpponentPrompt,
@@ -8,6 +8,10 @@ import {
   parseOpponentEstimate,
 } from "./geminiApi";
 import { defaultSettings, GEMINI_MODELS } from "./storage";
+import { getVerdict } from "./verdict";
+import { LLM_TIMEOUT_MESSAGE } from "./llmApi";
+
+afterEach(() => vi.useRealTimers());
 
 const estimate = {
   opponent_car_name: "Toyota Prado",
@@ -80,6 +84,16 @@ describe("Gemini opponent estimate", () => {
     expect(selected.variants).toEqual(parsed.variants);
   });
 
+  it("retains the overall two-pedal estimate when a variant has no override", () => {
+    const selected = applyOpponentVariant(
+      parseOpponentEstimate(estimate)!,
+      "BMW M340i 2020",
+      4.7,
+    );
+    expect(selected.opponent_0_100_two_pedals).toBe(11.8);
+    expect(getVerdict(5, selected.opponent_0_100_two_pedals!).tone).toBe("win");
+  });
+
   it("shows the launch toggle for a 0.1 second difference", () => {
     expect(hasTwoPedalDifference(4.6, 4.5)).toBe(true);
     expect(hasTwoPedalDifference(4.6, 4.501)).toBe(false);
@@ -89,10 +103,10 @@ describe("Gemini opponent estimate", () => {
   it("asks for separate street-start and launch-control estimates by transmission", () => {
     const prompt = buildSystemInstruction();
     expect(prompt).toContain("BMW M340i");
-    expect(prompt).toContain("standard street start without brake-boost");
+    expect(prompt).toContain("standard 1-pedal street start");
     expect(prompt).toContain("Launch Control/brake-boost");
     expect(prompt).toContain("CVT");
-    expect(prompt).toContain("economy cars and hybrids");
+    expect(prompt).toContain("hybrids or economy cars");
   });
 
   it("uses Gemini 4 Hydrogen by default and only offers the supported models", () => {
@@ -136,5 +150,22 @@ describe("Gemini opponent estimate", () => {
     expect(body.generationConfig).not.toHaveProperty("temperature");
     expect(body.generationConfig).not.toHaveProperty("top_p");
     expect(body.generationConfig).not.toHaveProperty("top_k");
+  });
+
+  it("times out Gemini at 30 seconds with the provider guidance", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn<typeof fetch>(() => new Promise(() => {}));
+    const pending = estimateOpponent(
+      {
+        car: "BMW M340i",
+        myCar: { name: "Skoda", time: 7.3 },
+        geminiApiKey: "test-key",
+        model: "gemini-4-hydrogen",
+      },
+      request,
+    );
+    const rejection = expect(pending).rejects.toThrow(LLM_TIMEOUT_MESSAGE);
+    await vi.advanceTimersByTimeAsync(30000);
+    await rejection;
   });
 });

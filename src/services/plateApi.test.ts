@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { lookupBazaWeb, normalizePlate, parseBazaHtml } from "./plateApi";
 
 const html = `<!doctype html><html><head><title>AA8515HH</title></head><body>
@@ -6,6 +6,8 @@ const html = `<!doctype html><html><head><title>AA8515HH</title></head><body>
 <b>Прикмети</b><span class="plate-model__list-item-text">Чорний, Дизельне паливо, Универсал, 3.0L</span>
 <b>VIN</b><span>JTE00000000000000</span><b>Адреса</b><span>м. Київ, район Тестовий</span>
 <b>Операція</b><span>Центр 8046 вул. Столичне шосе, 104</span></body></html>`;
+
+afterEach(() => vi.useRealTimers());
 
 describe("keyless Baza-GAI lookup", () => {
   it("normalizes plate whitespace and Cyrillic homoglyphs", () => {
@@ -66,5 +68,16 @@ describe("keyless Baza-GAI lookup", () => {
     });
     expect(result.name).toContain("Toyota LAND CRUISER 150");
     expect(JSON.stringify(result)).not.toMatch(/JTE00000000000000|Київ|8046/);
+  });
+
+  it("reports the Baza-GAI timeout and clears its timer", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn<typeof fetch>(() => new Promise(() => {}));
+    const pending = lookupBazaWeb("AA8515HH", "", request);
+    const rejection = expect(pending).rejects.toThrow(
+      "Baza-GAI не відповів вчасно. Спробуйте режим «Вручну».",
+    );
+    await vi.advanceTimersByTimeAsync(10000);
+    await rejection;
   });
 });

@@ -18,7 +18,7 @@ export function formatTavilyResults(
 ): TavilySearchResponse {
   const sources: string[] = [];
   const chunks: string[] = [];
-  let remaining = 2500;
+  let remaining = 2000;
 
   for (const result of results.slice(0, 5)) {
     try {
@@ -38,7 +38,7 @@ export function formatTavilyResults(
   }
 
   return {
-    context: chunks.length ? chunks.join("\n").slice(0, 2500) : null,
+    context: chunks.length ? chunks.join("\n").slice(0, 2000) : null,
     sources,
   };
 }
@@ -51,21 +51,23 @@ export async function searchTavily(
   if (!apiKey.trim()) return { context: null, sources: [] };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const response = await Promise.race([
-      request("https://api.tavily.com/search", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey.trim()}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ query, search_depth: "basic", max_results: 5 }),
-      }),
+    const payload = await Promise.race([
+      (async () => {
+        const response = await request("https://api.tavily.com/search", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey.trim()}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ query, search_depth: "basic", max_results: 5 }),
+        });
+        if (!response.ok) return null;
+        return (await response.json()) as unknown;
+      })(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("Tavily timeout")), 8000);
       }),
     ]);
-    if (!response.ok) return { context: null, sources: [] };
-    const payload: unknown = await response.json();
     if (
       !payload ||
       typeof payload !== "object" ||

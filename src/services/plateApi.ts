@@ -156,25 +156,37 @@ export async function lookupBazaWeb(
   const normalized = normalizePlate(plate);
   if (!normalized) throw new Error("Введіть номерний знак.");
   const url = `https://baza-gai.com.ua/nomer/${encodeURIComponent(normalized)}`;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let html = "";
   let status = 0;
+  let timedOut = false;
   try {
-    const response = await Promise.race([
-      request(url, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-          Accept: "text/html,application/xhtml+xml",
-          "Accept-Language": "uk-UA,uk;q=0.9",
-        },
-      }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Baza-GAI timeout")), 8000);
-      }),
-    ]);
-    status = response.status;
-    html = await response.text();
+    let response: Response;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      response = await Promise.race([
+        (async () => {
+          const result = await request(url, {
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+              Accept: "text/html,application/xhtml+xml",
+              "Accept-Language": "uk-UA,uk;q=0.9",
+            },
+          });
+          status = result.status;
+          html = await result.text();
+          return result;
+        })(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            reject(new Error("Baza-GAI timeout"));
+          }, 10000);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     return parseBazaHtml(html, status);
   } catch (error) {
     const fetchError = error as Error & {
@@ -231,6 +243,11 @@ export async function lookupBazaWeb(
         if (extractTimer) clearTimeout(extractTimer);
       }
     }
+    if (timedOut) {
+      throw new Error(
+        "Baza-GAI не відповів вчасно. Спробуйте режим «Вручну».",
+      );
+    }
     if (
       error instanceof Error &&
       /не знайдено|не знайдений/.test(error.message)
@@ -239,7 +256,5 @@ export async function lookupBazaWeb(
     throw new Error(
       "Не вдалося завантажити Baza-GAI. Перевірте номер або введіть авто вручну.",
     );
-  } finally {
-    if (timer) clearTimeout(timer);
   }
 }

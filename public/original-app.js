@@ -14910,6 +14910,10 @@ var Ie = `car-battle.settings.v1`,
     provider: `baza-gai-web`,
     plateKey: ``,
     useGoogleSearch: !1,
+    aiProvider: `gemini`,
+    apiKeys: {},
+    models: {},
+    customBaseUrl: ``,
   };
 function ze(e) {
   try {
@@ -14922,7 +14926,14 @@ function Be() {
   let e = ze(Ie);
   if (!e || typeof e != `object`) return { ...Re };
   let t = e;
+  const aiProvider = [`gemini`, `groq`, `openrouter`, `deepseek`, `claude`, `custom`].includes(t.aiProvider) ? t.aiProvider : `gemini`;
+  const apiKeys = { ...(t.apiKeys ?? {}), gemini: t.apiKeys?.gemini ?? t.geminiKey ?? t.geminiApiKey ?? `` };
+  const models = { ...(t.models ?? {}), gemini: t.models?.gemini ?? t.model ?? Re.model };
   return {
+    aiProvider,
+    apiKeys,
+    models,
+    customBaseUrl: typeof t.customBaseUrl === `string` ? t.customBaseUrl : ``,
     myCar: typeof t.myCar == `string` ? t.myCar.slice(0, 200) : ``,
     myTime: Ne(t.myTime) ? t.myTime : null,
     timeSource:
@@ -14932,9 +14943,9 @@ function Be() {
         ? t.myConfidence
         : `low`,
     myWithoutSearch: t.myWithoutSearch === !0,
-    geminiKey: typeof t.geminiKey == `string` ? t.geminiKey : ``,
+    geminiKey: apiKeys[aiProvider] ?? ``,
     tavilyApiKey: typeof t.tavilyApiKey == `string` ? t.tavilyApiKey : ``,
-    model: typeof t.model == `string` && t.model.trim() ? t.model : Re.model,
+    model: models[aiProvider] ?? providerModels[aiProvider][0] ?? ``,
     useGoogleSearch: t.useGoogleSearch === !0,
     provider:
       t.provider === `baza-gai-web` || t.provider === `baza` || t.provider === `nomerauto` || t.provider === `manual`
@@ -15118,8 +15129,10 @@ async function qe(e, t = {}, n = 2e4) {
       i(),
       new Promise((e, t) => {
         r = setTimeout(
-          () =>
-            t(new Ge(`Час очікування відповіді вичерпано. Спробуйте ще раз.`)),
+            () =>
+              t(new Ge(n === 3e4
+                ? `ШІ не відповів вчасно (таймаут 30 с). Спробуйте ще раз або оберіть швидшого провайдера (напр. Groq) у Гаражі.`
+                : `Сервіс не відповів вчасно. Спробуйте ще раз.`)),
           n,
         );
       }),
@@ -15128,7 +15141,23 @@ async function qe(e, t = {}, n = 2e4) {
     clearTimeout(r);
   }
 }
-var Je = [`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`],
+var providerModels = {
+    gemini: [`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`],
+    groq: [`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`],
+    openrouter: [`openrouter/free`],
+    deepseek: [`deepseek-flash`, `deepseek-v4-pro`],
+    claude: [`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`],
+    custom: [],
+  },
+  providerHints = {
+    gemini: `aistudio.google.com — безкоштовно без картки (у пік може відповідати довше)`,
+    groq: `console.groq.com — безкоштовно без картки (~100 запитів/день, відповідає за ~1 с)`,
+    openrouter: `openrouter.ai — безкоштовно без картки (50 запитів/день на openrouter/free)`,
+    deepseek: `platform.deepseek.com — потрібен платний баланс (дуже дешево)`,
+    claude: `console.anthropic.com — потрібен платний баланс або API-кредити Max/Team`,
+    custom: `Вкажіть Base URL сумісного API.`,
+  },
+  Je = [`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`],
   Ye = { key: ``, model: ``, withoutTools: !1 };
 function Xe(e, t) {
   Ye = { key: e.trim(), model: t.trim(), withoutTools: !1 };
@@ -15227,18 +15256,29 @@ function ot(e) {
   return { data: r, sources: o, grounded: o.length > 0 };
 }
 async function st(e, t, n, r) {
-  let i = e.geminiKey.trim(),
+  let i = (e.apiKeys?.[e.aiProvider] ?? e.geminiKey).trim(),
     a = e.model.trim();
-  if (!i) throw Error(`Додайте API-ключ Gemini у налаштуваннях.`);
-  if (!/^[a-zA-Z0-9._-]+$/.test(a))
-    throw Error(`Оберіть коректну модель Gemini у налаштуваннях.`);
+  if (!i) throw Error(`Додайте API-ключ обраного ШІ у налаштуваннях.`);
+  if (!/^[a-zA-Z0-9._\/-]+$/.test(a))
+    throw Error(`Оберіть коректну модель ШІ у налаштуваннях.`);
   (Ye.key !== i || Ye.model !== a) && Xe(i, a);
   let o = Ye,
-    s = !e.useGoogleSearch || o.withoutTools,
+    s = e.aiProvider !== `gemini` || !e.useGoogleSearch || o.withoutTools,
     web = { context: null, sources: [] },
-    askGemini = async (withoutTools) =>
-      ot(
-        await qe(
+    askGemini = async (withoutTools) => {
+      if (e.aiProvider && e.aiProvider !== `gemini`) {
+        const result = await window.carBattleCallLLM({
+          provider: e.aiProvider,
+          apiKey: i,
+          model: a,
+          prompt: t,
+          systemInstruction: at,
+          schema: n,
+          customBaseUrl: e.customBaseUrl,
+        });
+        return ot({ candidates: [{ content: { parts: [{ text: JSON.stringify(result.data) }] } }] });
+      }
+      return ot(await qe(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a)}:generateContent`,
           {
             method: `POST`,
@@ -15260,8 +15300,8 @@ async function st(e, t, n, r) {
             }),
           },
           3e4,
-        ),
-      ),
+        ));
+    },
     c = async (withoutTools) => {
       let parsed = await askGemini(withoutTools);
       if (!parsed.grounded && !withoutTools && e.tavilyApiKey?.trim()) {
@@ -15328,7 +15368,7 @@ async function lt(e, t, n) {
     throw Error(`Вкажіть коректний фіксований час власного авто (1,5-60 с).`);
   const query = window.carBattleBuildTavilyQuery(t);
   let web = { context: null, sources: [] };
-  if (e.tavilyApiKey?.trim() && !e.useGoogleSearch) {
+  if (e.tavilyApiKey?.trim() && (e.aiProvider !== `gemini` || !e.useGoogleSearch)) {
     window.carBattleSearchStatus?.(`Шукаємо заміри в інтернеті...`);
     web = await window.carBattleSearchTavily(query, e.tavilyApiKey);
   }
@@ -15746,7 +15786,7 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
     [s, c] = (0, _.useState)(e.myTime?.toString() ?? ``),
     [l, u] = (0, _.useState)(!1),
     [d, f] = (0, _.useState)(!1),
-    [p, m] = (0, _.useState)(!Je.includes(e.model)),
+    [p, m] = (0, _.useState)(!(providerModels[e.aiProvider ?? `gemini`] ?? Je).includes(e.model)),
     h = (e) => {
       (f(!1), o((t) => ({ ...t, ...e })));
     },
@@ -15754,15 +15794,17 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
       let e = s.trim() ? Fe(s) : null;
       return s.trim() && e === null
         ? (i(`Час розгону має бути від 1,5 до 60 секунд.`), null)
-        : a.myCar.trim()
-          ? !a.model.trim() || !/^[a-zA-Z0-9._-]+$/.test(a.model.trim())
-            ? (i(`Вкажіть коректний ідентифікатор моделі Gemini.`), null)
-            : {
-                ...a,
+          : a.myCar.trim()
+            ? !a.model.trim() || !/^[a-zA-Z0-9._\/-]+$/.test(a.model.trim())
+              ? (i(`Вкажіть коректний ідентифікатор моделі ШІ.`), null)
+              : {
+                  ...a,
                 myCar: a.myCar.trim(),
                 myTime: e,
                 model: a.model.trim(),
-                geminiKey: a.geminiKey.trim(),
+                  apiKeys: { ...(a.apiKeys ?? {}), [a.aiProvider ?? `gemini`]: (a.apiKeys?.[a.aiProvider ?? `gemini`] ?? a.geminiKey).trim() },
+                  geminiKey: (a.apiKeys?.gemini ?? (a.aiProvider === `gemini` ? a.geminiKey : ``)).trim(),
+                  models: { ...(a.models ?? {}), [a.aiProvider ?? `gemini`]: a.model.trim() },
                 tavilyApiKey: a.tavilyApiKey.trim(),
                 plateKey: a.plateKey.trim(),
               }
@@ -15777,7 +15819,7 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
       i(``);
       let n = g();
       if (n) {
-        if (!n.geminiKey) i(`Додайте ключ Gemini нижче.`);
+        if (!(n.apiKeys?.[n.aiProvider] ?? n.geminiKey)) i(`Додайте API-ключ обраного ШІ нижче.`);
         else if (n.timeSource === `manual` && n.myTime !== null && !e) u(!0);
         else {
           (u(!1), r(`Визначаємо розгін вашого авто...`));
@@ -15933,12 +15975,53 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
               (0, k.jsx)(`span`, { className: `tiny-tag`, children: `02` }),
             ],
           }),
-          (0, k.jsx)(A, {
-            label: `Ключ Gemini API`,
-            value: a.geminiKey,
-            onChange: (e) => h({ geminiKey: e }),
-          }),
           (0, k.jsxs)(`label`, {
+            className: `field`,
+            children: [
+              (0, k.jsx)(`span`, { children: `Провайдер ШІ` }),
+              (0, k.jsxs)(`select`, {
+                value: a.aiProvider ?? `gemini`,
+                onChange: (e) => {
+                  const next = e.target.value;
+                  const models = providerModels[next] ?? [];
+                  h({
+                    aiProvider: next,
+                    models: { ...(a.models ?? {}), [a.aiProvider ?? `gemini`]: a.model },
+                    model: a.models?.[next] ?? models[0] ?? ``,
+                  });
+                  m(!(models.includes(a.models?.[next] ?? models[0] ?? ``)));
+                },
+                children: [
+                  (0, k.jsx)(`option`, { value: `gemini`, children: `Google Gemini (Безкоштовно, без картки)` }),
+                  (0, k.jsx)(`option`, { value: `groq`, children: `Groq (Безкоштовно, без картки — супершвидкий)` }),
+                  (0, k.jsx)(`option`, { value: `openrouter`, children: `OpenRouter (Безкоштовно :free, без картки)` }),
+                  (0, k.jsx)(`option`, { value: `deepseek`, children: `DeepSeek (Платний API, копійки)` }),
+                  (0, k.jsx)(`option`, { value: `claude`, children: `Anthropic Claude (Платний API)` }),
+                  (0, k.jsx)(`option`, { value: `custom`, children: `Свій OpenAI-сумісний API` }),
+                ],
+              }),
+            ],
+          }),
+          (0, k.jsx)(A, {
+            label: `API Key (${a.aiProvider ?? `gemini`})`,
+            value: a.apiKeys?.[a.aiProvider ?? `gemini`] ?? (a.aiProvider === `gemini` ? a.geminiKey : ``),
+            onChange: (value) => h({ apiKeys: { ...(a.apiKeys ?? {}), [a.aiProvider ?? `gemini`]: value }, ...(a.aiProvider === `gemini` ? { geminiKey: value } : {}) }),
+          }),
+          (0, k.jsx)(`p`, { className: `hint`, children: providerHints[a.aiProvider ?? `gemini`] }),
+          a.aiProvider === `custom` && (0, k.jsxs)(`label`, {
+            className: `field`,
+            children: [
+              (0, k.jsx)(`span`, { children: `Base URL` }),
+              (0, k.jsx)(`input`, {
+                autoCapitalize: `none`,
+                spellCheck: !1,
+                value: a.customBaseUrl ?? ``,
+                onChange: (e) => h({ customBaseUrl: e.target.value }),
+                placeholder: `https://api.cohere.ai/compatibility/v1`,
+              }),
+            ],
+          }),
+          a.aiProvider === `gemini` && (0, k.jsxs)(`label`, {
             className: `search-toggle`,
             children: [
               (0, k.jsx)(`input`, {
@@ -15952,7 +16035,7 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
               }),
             ],
           }),
-          (0, k.jsx)(`p`, {
+          a.aiProvider === `gemini` && (0, k.jsx)(`p`, {
             className: `hint`,
             children: `Без пошуку Google оцінки позначаються як «оцінка без пошуку».`,
           }),
@@ -15968,7 +16051,7 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
           (0, k.jsxs)(`label`, {
             className: `field`,
             children: [
-              (0, k.jsx)(`span`, { children: `Модель Gemini` }),
+              (0, k.jsx)(`span`, { children: `Модель ${a.aiProvider ?? `gemini`}` }),
               (0, k.jsxs)(`select`, {
                 value: p ? `custom` : a.model,
                 onChange: (e) => {
@@ -15978,7 +16061,7 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
                     }));
                 },
                 children: [
-                  Je.map((e) =>
+                  (providerModels[a.aiProvider ?? `gemini`] ?? Je).map((e) =>
                     (0, k.jsx)(`option`, { value: e, children: e }, e),
                   ),
                   (0, k.jsx)(`option`, {
@@ -15999,7 +16082,7 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
                   spellCheck: !1,
                   value: a.model,
                   onChange: (e) => h({ model: e.target.value }),
-                  placeholder: `Ідентифікатор з Google AI Studio`,
+                  placeholder: `Ідентифікатор моделі`,
                 }),
               ],
             }),
@@ -16057,7 +16140,7 @@ function jt({ settings: e, onSave: t, busy: n, onBusy: r, onError: i }) {
         children: [
           (0, k.jsx)(ke, { size: 20 }),
           (0, k.jsx)(`p`, {
-            children: `Ключі та історія зберігаються локально на пристрої, без шифрування. Номер надсилається обраній базі; Gemini отримує лише опис і технічні дані авто. VIN та дані власників відсіюються.`,
+            children: `Ключі та історія зберігаються локально на пристрої, без шифрування. Номер надсилається обраній базі; обраний ШІ отримує лише опис і технічні дані авто. VIN та дані власників відсіюються.`,
           }),
         ],
       }),
@@ -16404,8 +16487,8 @@ function Nt() {
       let n = o === `manual` && !!f.trim(),
         r = Fe(f);
       if (n && r === null) v(`Час опонента має бути від 1,5 до 60 секунд.`);
-      else if ((!n || !Ne(e.myTime)) && !e.geminiKey.trim())
-        v(`Додайте ключ Gemini у гаражі або введіть час обох авто вручну.`);
+      else if ((!n || !Ne(e.myTime)) && !(e.apiKeys?.[e.aiProvider ?? `gemini`] ?? e.geminiKey).trim())
+        v(`Додайте API-ключ обраного ШІ у гаражі або введіть час обох авто вручну.`);
       else {
         ((oe.current = !0), ee(null), te(null), document.activeElement?.blur());
         try {
@@ -16487,7 +16570,7 @@ function Nt() {
         }
       }
     },
-    de = (e, t, twoPedals = null) => {
+      de = (e, t, twoPedals) => {
       if (!x) return;
       let r = { ...x, opponentName: e, opponentTime: t, opponent: window.carBattleApplyOpponentVariant(x.opponent, e, t, twoPedals), manual: !1 };
       (ee(r), le(n.map((e) => (e.id === r.id ? r : e))));

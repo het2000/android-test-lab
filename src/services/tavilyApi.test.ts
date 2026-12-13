@@ -16,7 +16,7 @@ describe("Tavily search", () => {
     expect(query).not.toContain("two pedals");
   });
 
-  it("formats source hosts and caps context at 2500 characters", () => {
+  it("formats source hosts and caps context at 2000 characters", () => {
     const result = formatTavilyResults(
       Array.from({ length: 5 }, (_, index) => ({
         title: `Test ${index}`,
@@ -24,11 +24,10 @@ describe("Tavily search", () => {
         content: "a".repeat(1000),
       })),
     );
-    expect(result.context).toHaveLength(2500);
+    expect(result.context).toHaveLength(2000);
     expect(result.sources).toEqual([
       "example0.com",
       "example1.com",
-      "example2.com",
     ]);
   });
 
@@ -99,11 +98,14 @@ describe("Tavily search", () => {
     ).toEqual(unavailable);
   });
 
-  it("returns immediately for a timed-out request", async () => {
+  it("returns the silent fallback for a timed-out request", async () => {
+    vi.useFakeTimers();
     const request = vi.fn<typeof fetch>(() => new Promise(() => {}));
-    await expect(searchTavily("query", "key", request)).resolves.toEqual({
+    const search = searchTavily("query", "key", request);
+    await vi.advanceTimersByTimeAsync(8000);
+    await expect(search).resolves.toEqual({
       context: null,
       sources: [],
     });
-  }, 12000);
+  });
 });

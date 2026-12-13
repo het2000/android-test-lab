@@ -6,6 +6,7 @@ import {
   parseOpponentEstimate,
 } from "./services/geminiApi";
 import { lookupBazaWeb } from "./services/plateApi";
+import { callLLM } from "./services/llmApi";
 
 declare global {
   interface Window {
@@ -16,6 +17,7 @@ declare global {
     carBattleBuildTavilyQuery: typeof buildTavilyQuery;
     carBattleBuildOpponentPrompt: typeof buildOpponentPrompt;
     carBattleLookupBazaWeb: typeof lookupBazaWeb;
+    carBattleCallLLM: typeof callLLM;
     carBattleLastSearch: {
       provider: "tavily" | "google" | "none";
       sources: string[];
@@ -30,6 +32,7 @@ window.carBattleHasTwoPedalDifference = hasTwoPedalDifference;
 window.carBattleBuildTavilyQuery = buildTavilyQuery;
 window.carBattleBuildOpponentPrompt = buildOpponentPrompt;
 window.carBattleLookupBazaWeb = lookupBazaWeb;
+window.carBattleCallLLM = callLLM;
 window.carBattleLastSearch = { provider: "none", sources: [] };
 
 const app = document.createElement("script");
